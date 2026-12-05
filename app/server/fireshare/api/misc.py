@@ -88,24 +88,25 @@ def _embed_video_in_preview(video):
     """Whether a shared link's preview should include the video, or only its
     thumbnail.
 
-    Discord shows no preview at all, not even the thumbnail, for a video it will not
-    embed: one over roughly 100 MB, or AV1, which it handles badly. Those get a large
-    thumbnail card instead, which still links to the video.
+    Discord fetches the whole video before it shows a preview, and shows none at all,
+    not even the thumbnail, when it cannot fetch it in time. So a video larger than
+    EMBED_VIDEO_MAX_MB gets a large thumbnail card instead, which still links to it.
+
+    The size is that of the file og:video serves: /_content/video/ serves the crop
+    when there is one, and the original otherwise (see nginx prod.conf).
     """
     max_mb = current_app.config.get('EMBED_VIDEO_MAX_MB', 100)
     if not max_mb:
         return False
+    processed = Path(current_app.config['PROCESSED_DIRECTORY'])
+    cropped = processed / 'derived' / video.video_id / f'{video.video_id}-cropped.mp4'
+    served = cropped if cropped.exists() else processed / 'video_links' / f'{video.video_id}{video.extension}'
     try:
-        vcodec = video.info.vcodec if video.info else None
-    except (ValueError, IndexError, TypeError):
-        vcodec = None
-    if vcodec and vcodec.get('codec_name') == 'av1':
-        return False
-    try:
-        size = (Path(current_app.config['PATHS']['video']) / video.path).stat().st_size
+        size = served.stat().st_size
     except OSError:
-        return True
-    return size <= max_mb * 1024 * 1024
+        # Nothing to serve: a link to it would not play anywhere.
+        return False
+    return size <= max_mb * 1000 * 1000
 
 
 @api.route('/w/<video_id>')
@@ -117,8 +118,12 @@ def video_metadata(video_id):
         poster_file = "custom_poster.webp" if (derived_dir / "custom_poster.webp").exists() else "poster.jpg"
         password_protected = bool(video.info and video.info.password_hash)
         embed_video = not password_protected and _embed_video_in_preview(video)
+        # A password-protected video keeps the plain preview it always had: its
+        # poster is behind the password too, so a large image card would be empty.
+        thumbnail_card = not password_protected and not embed_video
         return render_template('metadata.html', video=video.json(), domain=domain, poster_file=poster_file,
-                               password_protected=password_protected, embed_video=embed_video)
+                               password_protected=password_protected, embed_video=embed_video,
+                               thumbnail_card=thumbnail_card)
     else:
         return redirect('{}/watch/{}'.format(domain, video_id), code=302)
 
