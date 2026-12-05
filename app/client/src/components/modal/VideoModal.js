@@ -43,7 +43,7 @@ import SnackbarAlert from '../alert/SnackbarAlert'
 import VideoJSPlayer from '../player/VideoJSPlayer'
 import SuggestionCard from '../cards/SuggestionCard'
 import WaveformCropper from './WaveformCropper'
-import RepostWebhookModal from './RepostWebhookModal'
+import { usePostWebhook } from './RepostWebhookModal'
 import TonemapControls from './TonemapControls'
 import MediaModalShell, {
   GamePill,
@@ -109,9 +109,12 @@ const VideoModal = ({
   const [suggestions, setSuggestions] = React.useState([])
   const [cropProcessing, setCropProcessing] = React.useState(false)
   const [playerVersion, setPlayerVersion] = React.useState(0)
-  const [webhookPosting, setWebhookPosting] = React.useState(false)
-  // The time the video was last posted, while asking whether to post it again.
-  const [repostPostedAt, setRepostPostedAt] = React.useState(null)
+  const webhook = usePostWebhook({
+    videoId: vid?.video_id,
+    alertHandler: setAlert,
+    onPosted: (postedAt) =>
+      setVideo((prev) => (prev ? { ...prev, info: { ...prev.info, webhook_posted_at: postedAt } } : prev)),
+  })
 
   const playerRef = React.useRef()
   const waveformRef = React.useRef(null)
@@ -446,31 +449,6 @@ const VideoModal = ({
     }
   }
 
-  // Post the video to the webhooks. The server refuses one that was posted before
-  // (409) unless force is set, so a repeat is asked about first.
-  const postWebhook = async (force = false) => {
-    setWebhookPosting(true)
-    try {
-      const res = await VideoService.postWebhook(vid.video_id, force)
-      setRepostPostedAt(null)
-      setVideo((prev) => (prev ? { ...prev, info: { ...prev.info, webhook_posted_at: res.data.webhook_posted_at } } : prev))
-      setAlert(
-        res.data.failed?.length
-          ? { type: 'warning', message: `Posted, but ${res.data.failed.join(' and ')} failed`, open: true }
-          : { type: 'success', message: 'Posted to your webhooks', open: true },
-      )
-    } catch (err) {
-      if (err.response?.status === 409) {
-        setRepostPostedAt(err.response.data?.webhook_posted_at || vid.info?.webhook_posted_at || '')
-      } else {
-        setRepostPostedAt(null)
-        setAlert({ type: 'error', message: err.response?.data || 'Posting to the webhooks failed', open: true })
-      }
-    } finally {
-      setWebhookPosting(false)
-    }
-  }
-
   const handleTitleChange = (newValue) => {
     if (newValue) setUpdatable(newValue !== vid.info?.title || description !== vid.info?.description)
     setTitle(newValue)
@@ -585,12 +563,7 @@ const VideoModal = ({
       <SnackbarAlert severity={alert.type} open={alert.open} setOpen={(open) => setAlert({ ...alert, open })}>
         {alert.message}
       </SnackbarAlert>
-      <RepostWebhookModal
-        open={repostPostedAt !== null}
-        postedAt={repostPostedAt}
-        loading={webhookPosting}
-        onClose={(again) => (again ? postWebhook(true) : setRepostPostedAt(null))}
-      />
+      {webhook.modal}
       <MediaModalShell
         open={open}
         onClose={onClose}
@@ -679,11 +652,11 @@ const VideoModal = ({
                       <IconButton
                         size="small"
                         aria-label="Post to webhooks"
-                        onClick={() => postWebhook(false)}
-                        disabled={webhookPosting}
+                        onClick={() => webhook.post(false)}
+                        disabled={webhook.posting}
                         sx={actionBtnSx}
                       >
-                        {webhookPosting && repostPostedAt === null ? (
+                        {webhook.posting && !webhook.asking ? (
                           <CircularProgress size={18} sx={{ color: '#FFFFFFB3' }} />
                         ) : (
                           <SendIcon sx={{ fontSize: 18 }} />
