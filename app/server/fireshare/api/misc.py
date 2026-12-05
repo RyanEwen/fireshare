@@ -84,6 +84,30 @@ def _fetch_release_notes():
     return releases[0] if releases else None
 
 
+def _embed_video_in_preview(video):
+    """Whether a shared link's preview should include the video, or only its
+    thumbnail.
+
+    Discord shows no preview at all, not even the thumbnail, for a video it will not
+    embed: one over roughly 100 MB, or AV1, which it handles badly. Those get a large
+    thumbnail card instead, which still links to the video.
+    """
+    max_mb = current_app.config.get('EMBED_VIDEO_MAX_MB', 100)
+    if not max_mb:
+        return False
+    try:
+        vcodec = video.info.vcodec if video.info else None
+    except (ValueError, IndexError, TypeError):
+        vcodec = None
+    if vcodec and vcodec.get('codec_name') == 'av1':
+        return False
+    try:
+        size = (Path(current_app.config['PATHS']['video']) / video.path).stat().st_size
+    except OSError:
+        return True
+    return size <= max_mb * 1024 * 1024
+
+
 @api.route('/w/<video_id>')
 def video_metadata(video_id):
     video = Video.query.filter_by(video_id=video_id).first()
@@ -92,7 +116,9 @@ def video_metadata(video_id):
         derived_dir = Path(current_app.config["PROCESSED_DIRECTORY"], "derived", video_id)
         poster_file = "custom_poster.webp" if (derived_dir / "custom_poster.webp").exists() else "poster.jpg"
         password_protected = bool(video.info and video.info.password_hash)
-        return render_template('metadata.html', video=video.json(), domain=domain, poster_file=poster_file, password_protected=password_protected)
+        embed_video = not password_protected and _embed_video_in_preview(video)
+        return render_template('metadata.html', video=video.json(), domain=domain, poster_file=poster_file,
+                               password_protected=password_protected, embed_video=embed_video)
     else:
         return redirect('{}/watch/{}'.format(domain, video_id), code=302)
 

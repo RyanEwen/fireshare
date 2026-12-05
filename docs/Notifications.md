@@ -12,6 +12,8 @@ Since gaming and Discord go hand-in-hand, Fireshare includes a dedicated Discord
 
 > Don't have a webhook URL yet? Learn how to create one here: [Discord — Intro to Webhooks](https://support.discord.com/hc/en-us/articles/228383668-Intro-to-Webhooks)
 
+**Link previews:** Discord plays a video inline in its preview only if the video is small enough (roughly 100 MB) and in a format it handles well. For anything else it shows no preview at all. So a shared link includes the video only when it is at most `EMBED_VIDEO_MAX_MB` (default 100) and not AV1; other videos get a large thumbnail card that links to the video.
+
 **Docker ENV example:**
 ```
 DISCORD_WEBHOOK_URL='https://discord.com/api/webhooks/123456789/abcdefghijklmnopqrstuvwxyz'

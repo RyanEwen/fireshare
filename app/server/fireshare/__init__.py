@@ -189,6 +189,14 @@ def create_app(init_schedule=False):
     app.config['ENVIRONMENT'] = os.getenv('ENVIRONMENT')
     app.config['DOMAIN'] = os.getenv('DOMAIN')
     app.config['THUMBNAIL_VIDEO_LOCATION'] = int(os.getenv('THUMBNAIL_VIDEO_LOCATION') or 0)
+    # Shared links include the video itself in their preview only up to this size;
+    # Discord shows no preview at all for larger ones. 0 always uses the thumbnail.
+    raw_embed_max = os.getenv('EMBED_VIDEO_MAX_MB', '100').strip() or '100'
+    try:
+        app.config['EMBED_VIDEO_MAX_MB'] = max(float(raw_embed_max), 0)
+    except ValueError:
+        logger.warning(f"EMBED_VIDEO_MAX_MB={raw_embed_max!r} is not a number, falling back to 100.")
+        app.config['EMBED_VIDEO_MAX_MB'] = 100
 
     # Both of these shipped filled in — one in docker-compose.yml, one in the README's
     # compose example — so instances that never edited the line were signing cookies
