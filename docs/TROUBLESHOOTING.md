@@ -227,6 +227,8 @@ DOMAIN=v.example.com
 - Do **not** include `http://` or `https://` — just the bare domain.
 - Without this, Open Graph meta tags will have incorrect or empty URLs and social media platforms will not generate previews.
 
+**Large videos show no preview in Discord.** Discord downloads the whole video before it shows a preview, and shows nothing at all, not even the thumbnail, when it cannot fetch the file in time. How large is too large varies with the server's upload speed; reports range from about 40 MB to 200 MB. So a shared link offers the video for inline playback only when the file served (the crop, if the video has one) is at most `EMBED_VIDEO_MAX_MB` (default `100`). Larger videos get a large thumbnail card that links to the video, in Discord and in other apps that show link previews. Lower the value if previews of smaller videos still fail, or set it to `0` to always use the thumbnail card. Password-protected videos keep their plain preview, since their thumbnail is behind the password.
+
 ---
 
 ## Webhook Notifications Not Sending
