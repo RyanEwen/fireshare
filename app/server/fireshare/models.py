@@ -230,6 +230,9 @@ class VideoInfo(db.Model):
     # Set while the new-video webhooks wait for this video's transcodes, when the
     # admin has chosen to hold them; the transcode run posts them and clears it.
     webhook_pending = db.Column(db.Boolean, default=False)
+    # Set while the new-video webhooks wait for this private video to be made public,
+    # when the admin has chosen to hold them; making it public posts them and clears it.
+    webhook_awaiting_public = db.Column(db.Boolean, default=False)
 
     video       = db.relationship("Video", back_populates="info", uselist=False, lazy="joined")
 

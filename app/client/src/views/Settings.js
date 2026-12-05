@@ -1066,6 +1066,26 @@ const Settings = ({ isAdmin, currentUser, can = () => false }) => {
                         : 'Hold the notification for a new video until its lower qualities are ready, so the link plays smoothly for everyone who opens it right away.'}
                   </Typography>
 
+                  <FormControlLabel
+                    control={
+                      <Checkbox
+                        size="small"
+                        checked={updatedConfig.integrations?.webhook_wait_for_public === true}
+                        onChange={(e) =>
+                          setUpdatedConfig((prev) => ({
+                            ...prev,
+                            integrations: { ...prev.integrations, webhook_wait_for_public: e.target.checked },
+                          }))
+                        }
+                      />
+                    }
+                    label="Wait until the video is made public"
+                  />
+                  <Typography variant="caption" sx={{ color: 'text.secondary', mt: -1 }}>
+                    Hold the notification for a new private video until it is made public, so you choose which videos
+                    get posted. A video that is public when it is added is posted right away.
+                  </Typography>
+
                   <Divider />
 
                   <header>Game Tagging</header>

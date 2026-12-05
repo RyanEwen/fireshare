@@ -30,6 +30,7 @@ from .helpers import (
     delete_video_files,
     get_video_path,
     home_feed_own_uploads_only,
+    post_webhooks_for_published_async,
     resolve_media_subfolder,
     viewer_sees_private,
 )
@@ -725,6 +726,7 @@ def handle_video_details(id):
             }
             if 'private' in editable:
                 editable['private'] = bool(editable['private'])
+            made_public = video_info.private and editable.get('private') is False
             if editable:
                 db.session.query(VideoInfo).filter_by(video_id=id).update(editable)
 
@@ -758,6 +760,9 @@ def handle_video_details(id):
                             video.recorded_at = None
 
             db.session.commit()
+
+            if made_public:
+                post_webhooks_for_published_async([id])
 
             # A tone map change is persisted first, so a crop saved in the same request
             # rebuilds with it. Re-applying the operator the video already plays with

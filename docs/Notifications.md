@@ -29,6 +29,18 @@ If a transcode fails, the notification is still sent once Fireshare has finished
 
 ---
 
+### Waiting Until a Video Is Made Public
+
+New videos are private by default, but a notification still goes out for each one as soon as it is added, with a link that works for anyone who has it.
+
+Turn on **Wait until the video is made public** on the Integrations page to hold the notification for each new private video until you make it public, from the video's details or with the bulk privacy action on the Files page. You then choose which videos get posted. It applies to both the Discord and the Generic Webhook. A video that is public when it is added is posted right away.
+
+Each video is posted at most once: making it private and public again does not post it again. Videos added before the option was turned on, or while it was off, are not posted when they are made public. A video that was held keeps waiting if the option is turned off, and is posted when it is made public.
+
+With **Wait for transcodes to finish** on as well, a video is posted once both have happened: it is public and its transcodes are done.
+
+---
+
 ### Generic Webhook
 
 For any notification service that supports HTTP POST requests with a JSON payload, you can use the Generic Webhook integration. This allows Fireshare to send notifications to virtually any platform that supports webhooks.
