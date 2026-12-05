@@ -8,6 +8,7 @@ from flask import current_app, jsonify, request, Response, render_template, redi
 from flask_login import login_required, current_user
 
 from .. import db, logger
+from .. import permissions as P
 from ..models import Video, VideoInfo
 from ..cli import send_discord_webhook, send_generic_webhook, fill_webhook_placeholders, GENERIC_WEBHOOK_SAMPLE_VALUES
 from . import api
@@ -142,6 +143,13 @@ def config():
             demo_mode and current_user.is_authenticated and current_user.username == 'demo'
         )
         public_config["transcoding_enabled"] = current_app.config.get('ENABLE_TRANSCODING', False)
+        # Whether to offer "Post to webhooks": admins only, and only with a webhook set.
+        # A flag, never the URLs, which are secrets.
+        integrations = config.get("integrations", {})
+        public_config["can_post_webhooks"] = bool(
+            current_user.is_authenticated and current_user.can(P.MANAGE_SETTINGS)
+            and (integrations.get("discord_webhook_url") or integrations.get("generic_webhook_url"))
+        )
         limit_mb = current_app.config.get('DEMO_UPLOAD_LIMIT_MB', 0)
         if limit_mb > 0 and current_app.config.get('DEMO_MODE'):
             public_config["upload_limit_mb"] = limit_mb

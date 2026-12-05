@@ -640,7 +640,7 @@ const VideoModal = ({
                   </Tooltip>
                 )}
 
-                {authenticated && (
+                {authenticated && uiConfig?.can_post_webhooks && (
                   <Tooltip
                     title={
                       vid.info?.webhook_posted_at

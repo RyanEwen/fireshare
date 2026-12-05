@@ -35,19 +35,19 @@ If a transcode fails, the notification is still sent once Fireshare has finished
 
 New videos are private by default, but a notification still goes out for each one as soon as it is added, with a link that works for anyone who has it.
 
-Turn on **Wait until the video is made public** on the Integrations page to hold the notification for each new private video until you make it public, from the video's details or with the bulk privacy action on the Files page. You then choose which videos get posted. It applies to both the Discord and the Generic Webhook. A video that is public when it is added is posted right away.
+Turn on **Wait until the video is made public** on the Integrations page to hold the notification for each new private video until you make it public, from the video's details or with the bulk privacy action in the File Manager. You then choose which videos get posted. It applies to both the Discord and the Generic Webhook. A video that is public when it is added is posted right away.
 
 Each video is posted at most once: making it private and public again does not post it again. Videos added before the option was turned on, or while it was off, are not posted when they are made public. A video that was held keeps waiting if the option is turned off, and is posted when it is made public.
 
-With **Wait for transcodes to finish** on as well, a video is posted once both have happened: it is public and its transcodes are done.
+With **Wait for transcodes to finish** on as well, a video is posted once both are true: it is public and its transcodes are done. A video made public and then private again before its transcodes finish keeps waiting.
 
 ---
 
 ### Posting a Video by Hand
 
-The **Post to webhooks** button in a video's action bar posts it to your webhooks right away, whether it is public or private. A private video stays out of the public feed, but anyone with the link can watch it, unless it has a password.
+Admins can post a video to the webhooks right away, whether it is public or private, with the **Post to webhooks** button in the video's action bar or the **Post to webhooks** item in a video card's ⋮ menu. Both appear only once a webhook is set up. A private video stays out of the public feed, but anyone with the link can watch it, unless it has a password.
 
-Fireshare records when each video is posted. If it has been posted before, by hand or automatically, it asks before posting it again. Posting a video by hand also releases it from **Wait for transcodes to finish** and **Wait until the video is made public**, so it is not posted a second time later.
+Fireshare records when each video is posted. If it has been posted before, by hand or automatically, it asks before posting it again. A successful post also releases the video from **Wait for transcodes to finish** and **Wait until the video is made public**, so it is not posted a second time later. If every webhook fails, the video keeps waiting as before.
 
 Videos posted before this was recorded show as never posted.
 

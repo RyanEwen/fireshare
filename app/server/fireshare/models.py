@@ -304,7 +304,6 @@ class VideoInfo(db.Model):
             "has_sdr": self.has_sdr or False,
             "sdr_error": self.sdr_error,
             "has_password": bool(self.password_hash),
-            "webhook_posted_at": self.webhook_posted_at.isoformat() + "Z" if self.webhook_posted_at else None,
         }
 
     def __repr__(self):

@@ -75,7 +75,9 @@ const RepostWebhookModal = ({ open, onClose, postedAt, loading }) => {
           Already posted
         </Typography>
         <Typography sx={{ fontSize: 14, color: '#FFFFFFB3', lineHeight: 1.6, mb: 3.5 }}>
-          {when ? `This video was posted to your webhooks on ${when}.` : 'This video has already been posted to your webhooks.'}{' '}
+          {when
+            ? `This video was posted to your webhooks on ${when}.`
+            : 'This video has already been posted to your webhooks.'}{' '}
           Post it again?
         </Typography>
         <Stack direction="row" spacing={1.5}>
