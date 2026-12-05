@@ -1,10 +1,11 @@
 import React from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Box, Typography, TextField, Button, Divider } from '@mui/material'
-import { AuthService, ConfigService } from '../../services'
+import { AuthService } from '../../services'
 import SnackbarAlert from '../alert/SnackbarAlert'
 import logo from '../../assets/logo.png'
-import { getSetting, setSetting } from '../../common/utils'
+import { getSetting } from '../../common/utils'
+import { loadUiConfig } from '../../common/uiConfig'
 
 const inputSx = {
   '& .MuiOutlinedInput-root': {
@@ -44,9 +45,9 @@ const LoginForm = function () {
   const navigate = useNavigate()
 
   async function completeLogin() {
-    const config = (await ConfigService.getConfig()).data
-    setSetting('demo_mode', config.demo_mode || false)
-    setSetting('is_demo_user', config.is_demo_user || false)
+    // Refreshed, not just read: parts of the config depend on who is signed in
+    // (can_post_webhooks), and the page keeps one copy for everything else.
+    await loadUiConfig({ refresh: true })
     navigate('/')
   }
 

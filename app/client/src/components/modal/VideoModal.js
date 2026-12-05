@@ -24,6 +24,7 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import PhotoCameraIcon from '@mui/icons-material/PhotoCamera'
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff'
 import VisibilityIcon from '@mui/icons-material/Visibility'
+import SendIcon from '@mui/icons-material/Send'
 import {
   copyLink,
   copyToClipboard,
@@ -42,6 +43,7 @@ import SnackbarAlert from '../alert/SnackbarAlert'
 import VideoJSPlayer from '../player/VideoJSPlayer'
 import SuggestionCard from '../cards/SuggestionCard'
 import WaveformCropper from './WaveformCropper'
+import { usePostWebhook } from './RepostWebhookModal'
 import TonemapControls from './TonemapControls'
 import MediaModalShell, {
   GamePill,
@@ -107,6 +109,12 @@ const VideoModal = ({
   const [suggestions, setSuggestions] = React.useState([])
   const [cropProcessing, setCropProcessing] = React.useState(false)
   const [playerVersion, setPlayerVersion] = React.useState(0)
+  const webhook = usePostWebhook({
+    videoId: vid?.video_id,
+    alertHandler: setAlert,
+    onPosted: (postedAt) =>
+      setVideo((prev) => (prev ? { ...prev, info: { ...prev.info, webhook_posted_at: postedAt } } : prev)),
+  })
 
   const playerRef = React.useRef()
   const waveformRef = React.useRef(null)
@@ -555,6 +563,7 @@ const VideoModal = ({
       <SnackbarAlert severity={alert.type} open={alert.open} setOpen={(open) => setAlert({ ...alert, open })}>
         {alert.message}
       </SnackbarAlert>
+      {webhook.modal}
       <MediaModalShell
         open={open}
         onClose={onClose}
@@ -628,6 +637,32 @@ const VideoModal = ({
                     >
                       {privateView ? <VisibilityOffIcon sx={{ fontSize: 20 }} /> : <VisibilityIcon sx={{ fontSize: 20 }} />}
                     </IconButton>
+                  </Tooltip>
+                )}
+
+                {authenticated && uiConfig?.can_post_webhooks && (
+                  <Tooltip
+                    title={
+                      vid.info?.webhook_posted_at
+                        ? `Post to webhooks (last posted ${new Date(vid.info.webhook_posted_at).toLocaleString()})`
+                        : 'Post to webhooks'
+                    }
+                  >
+                    <span>
+                      <IconButton
+                        size="small"
+                        aria-label="Post to webhooks"
+                        onClick={() => webhook.post(false)}
+                        disabled={webhook.posting}
+                        sx={actionBtnSx}
+                      >
+                        {webhook.posting && !webhook.asking ? (
+                          <CircularProgress size={18} sx={{ color: '#FFFFFFB3' }} />
+                        ) : (
+                          <SendIcon sx={{ fontSize: 18 }} />
+                        )}
+                      </IconButton>
+                    </span>
                   </Tooltip>
                 )}
 

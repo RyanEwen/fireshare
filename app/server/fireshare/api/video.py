@@ -30,6 +30,7 @@ from .helpers import (
     delete_video_files,
     get_video_path,
     home_feed_own_uploads_only,
+    post_webhooks_for_published_async,
     resolve_media_subfolder,
     viewer_sees_private,
 )
@@ -594,6 +595,53 @@ def delete_video(id):
         return Response(status=404, response=f"A video with id: {id}, does not exist.")
 
 
+def _utc_iso(value):
+    """A naive UTC datetime as ISO 8601 with a Z, so browsers read it as UTC."""
+    return value.isoformat() + 'Z' if value else None
+
+
+@api.route('/api/video/<id>/webhook', methods=['POST'])
+@require_perm(P.MANAGE_SETTINGS)
+@demo_restrict
+def post_video_webhook(id):
+    """Post a video to the webhooks by hand, public or not. Admins only: the
+    webhooks are the admin's channels, and this bypasses "wait until public".
+
+    A video that has been posted before is refused with 409 and the time it was
+    posted, unless the body has "force": true, so the client can ask first.
+    """
+    from ..cli import _read_config, _has_webhook, get_public_watch_url, post_video_webhooks_now, webhook_error_for_log
+
+    video = Video.query.filter_by(video_id=id).first()
+    if not video or not video.info:
+        return Response(status=404, response=f"A video with id: {id}, does not exist.")
+
+    config = _read_config()
+    if not _has_webhook(config):
+        return Response(status=400, response='No webhook is set up. Add one in Settings > Integrations.')
+    if not get_public_watch_url(id, config, current_app.config['DOMAIN']):
+        return Response(status=400, response='Set the DOMAIN variable or a shareable link domain first, '
+                                             'so the post can link to the video.')
+
+    force = bool((request.get_json(silent=True) or {}).get('force'))
+    if video.info.webhook_posted_at and not force:
+        return jsonify({
+            'message': 'This video has already been posted.',
+            'webhook_posted_at': _utc_iso(video.info.webhook_posted_at),
+        }), 409
+
+    results = post_video_webhooks_now(id, config)
+    failed = [name for name, result in results if result.get('status') != 'success']
+    for name, result in results:
+        if result.get('status') != 'success':
+            logger.error(f"{name} webhook failed for {id}: {webhook_error_for_log(result)}")
+    if len(failed) == len(results):
+        return Response(status=502, response=f"Posting failed ({', '.join(failed)}). See the server log for details.")
+
+    posted_at = db.session.query(VideoInfo.webhook_posted_at).filter_by(video_id=id).scalar()
+    return jsonify({'webhook_posted_at': _utc_iso(posted_at), 'failed': failed})
+
+
 @api.route('/api/video/move/<id>', methods=['POST'])
 @require_perm(P.EDIT_OWN, P.EDIT_ANY)
 @demo_restrict
@@ -669,6 +717,9 @@ def handle_video_details(id):
             vjson["view_count"] = VideoView.count(video.video_id)
             derived_dir = Path(current_app.config["PROCESSED_DIRECTORY"], "derived", video.video_id)
             vjson["has_custom_poster"] = (derived_dir / "custom_poster.webp").exists()
+            # When the webhooks last posted it: for admins, who post by hand, only.
+            if current_user.is_authenticated and current_user.can(P.MANAGE_SETTINGS) and video.info:
+                vjson["info"]["webhook_posted_at"] = _utc_iso(video.info.webhook_posted_at)
             if video.info and video.info.password_hash:
                 vjson["info"]["session_unlocked"] = (
                     current_user.is_authenticated or _is_session_unlocked(video.video_id)
@@ -725,6 +776,7 @@ def handle_video_details(id):
             }
             if 'private' in editable:
                 editable['private'] = bool(editable['private'])
+            made_public = video_info.private and editable.get('private') is False
             if editable:
                 db.session.query(VideoInfo).filter_by(video_id=id).update(editable)
 
@@ -758,6 +810,9 @@ def handle_video_details(id):
                             video.recorded_at = None
 
             db.session.commit()
+
+            if made_public:
+                post_webhooks_for_published_async([id])
 
             # A tone map change is persisted first, so a crop saved in the same request
             # rebuilds with it. Re-applying the operator the video already plays with

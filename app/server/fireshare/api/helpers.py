@@ -428,3 +428,26 @@ def viewer_sees_private():
     from .. import permissions as P
 
     return current_user.is_authenticated and current_user.can(P.VIEW_PRIVATE)
+
+
+def post_webhooks_for_published_async(video_ids):
+    """Post, in the background, the webhooks held for these videos until they were
+    made public, so the request that made them public does not wait on a slow
+    webhook endpoint."""
+    import threading
+    from ..cli import post_webhooks_for_published, videos_awaiting_public
+
+    # Most videos are not held, so most publishes start no thread at all.
+    video_ids = videos_awaiting_public(video_ids)
+    if not video_ids:
+        return
+    app = current_app._get_current_object()
+
+    def run():
+        with app.app_context():
+            try:
+                post_webhooks_for_published(video_ids)
+            except Exception:
+                logger.exception(f"Failed to post webhooks for published videos {video_ids}")
+
+    threading.Thread(target=run, daemon=True).start()

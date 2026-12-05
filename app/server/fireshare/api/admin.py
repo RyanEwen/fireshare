@@ -23,6 +23,7 @@ from .helpers import (
     delete_video_files,
     get_or_create_media_folder as _get_or_create_media_folder,
     move_image_file,
+    post_webhooks_for_published_async,
     resolve_media_subfolder,
 )
 from .transcoding import _is_pid_running
@@ -708,6 +709,7 @@ def bulk_set_privacy():
         return Response(status=400, response='A privacy value (private: true/false) must be provided.')
 
     results = {'updated': [], 'errors': []}
+    made_public = []
 
     for vid_id in video_ids:
         video_info = VideoInfo.query.filter_by(video_id=vid_id).first()
@@ -715,12 +717,17 @@ def bulk_set_privacy():
             results['errors'].append({'video_id': vid_id, 'error': 'Not found'})
             continue
         try:
+            was_private = video_info.private
             video_info.private = bool(private)
             db.session.commit()
             results['updated'].append(vid_id)
+            if was_private and not video_info.private:
+                made_public.append(vid_id)
         except Exception as e:
             db.session.rollback()
             results['errors'].append({'video_id': vid_id, 'error': str(e)})
+
+    post_webhooks_for_published_async(made_public)
 
     return jsonify(results)
 
