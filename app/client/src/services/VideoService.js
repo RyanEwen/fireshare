@@ -72,7 +72,8 @@ const service = {
     return Api().delete(`/api/video/delete/${id}`)
   },
   postWebhook(id, force = false) {
-    return Api().post(`/api/video/${id}/webhook`, { force })
+    // Waits on the webhooks themselves (up to 15 s each), so longer than the usual timeout.
+    return Api().post(`/api/video/${id}/webhook`, { force }, { timeout: 60000 })
   },
   move(id, folder) {
     return Api().post(`/api/video/move/${id}`, { folder })

@@ -434,13 +434,14 @@ def post_webhooks_for_published_async(video_ids):
     """Post, in the background, the webhooks held for these videos until they were
     made public, so the request that made them public does not wait on a slow
     webhook endpoint."""
+    import threading
+    from ..cli import post_webhooks_for_published, videos_awaiting_public
+
+    # Most videos are not held, so most publishes start no thread at all.
+    video_ids = videos_awaiting_public(video_ids)
     if not video_ids:
         return
-    import threading
-    from ..cli import post_webhooks_for_published
-
     app = current_app._get_current_object()
-    video_ids = list(video_ids)
 
     def run():
         with app.app_context():

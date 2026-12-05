@@ -14,6 +14,7 @@ import FolderIcon from '@mui/icons-material/Folder'
 import CheckIcon from '@mui/icons-material/Check'
 import CloseIcon from '@mui/icons-material/Close'
 import DownloadIcon from '@mui/icons-material/Download'
+import SendIcon from '@mui/icons-material/Send'
 import {
   copyLink,
   downloadFile,
@@ -33,7 +34,6 @@ import MoveMediaModal from '../modal/MoveMediaModal'
 import PasswordModal from '../modal/PasswordModal'
 import CardMenu from './CardMenu'
 import { usePostWebhook } from '../modal/RepostWebhookModal'
-import SendIcon from '@mui/icons-material/Send'
 import _ from 'lodash'
 
 const PURL = getPublicWatchUrl()
@@ -70,11 +70,7 @@ const CompactVideoCard = ({
   )
   const [description, setDescription] = React.useState(video.info?.description || '')
   const [menuAnchorEl, setMenuAnchorEl] = React.useState(null)
-  const webhook = usePostWebhook({
-    videoId: video.video_id,
-    alertHandler,
-    onPosted: (postedAt) => setIntVideo((v) => ({ ...v, info: { ...v.info, webhook_posted_at: postedAt } })),
-  })
+  const webhook = usePostWebhook({ videoId: video.video_id, alertHandler })
   const [detailsModalOpen, setDetailsModalOpen] = React.useState(false)
   const [deleteModalOpen, setDeleteModalOpen] = React.useState(false)
   const [moveModalOpen, setMoveModalOpen] = React.useState(false)
@@ -1053,7 +1049,7 @@ const CompactVideoCard = ({
               label: 'Post to webhooks',
               Icon: SendIcon,
               requiresAuth: true,
-              hidden: webhook.posting,
+              hidden: !getSetting('ui_config')?.can_post_webhooks || webhook.posting,
               onClick: () => webhook.post(false),
             },
             { label: 'Move...', Icon: FolderIcon, requiresAuth: true, onClick: () => setMoveModalOpen(true) },

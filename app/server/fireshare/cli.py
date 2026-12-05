@@ -10,7 +10,7 @@ from fireshare import create_app, db, util, logger, permissions
 from fireshare.models import User, Video, VideoInfo, FolderRule, VideoGameLink, VideoTagLink, Image, ImageInfo, ImageGameLink, ImageTagLink, ImageFolderRule, MediaFolder
 from werkzeug.security import generate_password_hash
 from pathlib import Path
-from sqlalchemy import func, update as sa_update
+from sqlalchemy import func, or_ as sa_or
 from sqlalchemy.exc import InvalidRequestError
 import time
 import requests
@@ -265,23 +265,24 @@ def _post_new_video_webhooks(video_id, config, domain):
             custom_payload=final_payload
         )))
     if any(result.get("status") == "success" for _, result in results):
+        # A posted video is released from any hold, so a manual post is not repeated
+        # when its transcodes finish or it is made public.
         VideoInfo.query.filter_by(video_id=video_id).update(
-            {"webhook_posted_at": datetime.utcnow()}, synchronize_session=False)
+            {"webhook_posted_at": datetime.utcnow(), "webhook_pending": False, "webhook_awaiting_public": False},
+            synchronize_session=False)
         db.session.commit()
     return results
 
-def post_video_webhooks_now(video_id):
-    """Post a video to the webhooks at once, whatever its privacy, for a user who
-    asked for it. Any automatic hold on the video is released first, so it is not
-    posted again when its transcodes finish or it is made public.
-
-    Returns the list from _post_new_video_webhooks.
-    """
-    config = _read_config()
-    VideoInfo.query.filter_by(video_id=video_id).update(
-        {"webhook_pending": False, "webhook_awaiting_public": False}, synchronize_session=False)
-    db.session.commit()
+def post_video_webhooks_now(video_id, config):
+    """Post a video to the webhooks at once, whatever its privacy, for an admin who
+    asked for it. Returns the list from _post_new_video_webhooks. The video's holds
+    are released only if a webhook succeeds, so a failed post leaves it waiting."""
     return _post_new_video_webhooks(video_id, config, current_app.config['DOMAIN'])
+
+def webhook_error_for_log(result):
+    """A send result's error message with URLs removed: a webhook URL is a secret,
+    and requests puts the URL it failed on into its error text."""
+    return re.sub(r'https?://\S+', '<webhook url>', str(result.get('message', '')))
 
 def _webhooks_wait_for_public(config):
     """Whether a new private video's webhooks are held until it is made public."""
@@ -292,49 +293,58 @@ def _notify_new_video(video_id, config, domain):
     being made public, or both."""
     if not _has_webhook(config):
         return
-    hold = {}
     if _webhooks_wait_for_transcodes(config):
         logger.info(f"Holding webhooks for {video_id} until its transcodes are made")
-        hold["webhook_pending"] = True
-    if _webhooks_wait_for_public(config):
-        info = VideoInfo.query.filter_by(video_id=video_id).first()
-        if info and info.private:
-            logger.info(f"Holding webhooks for {video_id} until it is made public")
-            hold["webhook_awaiting_public"] = True
-    if hold:
-        VideoInfo.query.filter_by(video_id=video_id).update(hold)
+        VideoInfo.query.filter_by(video_id=video_id).update({"webhook_pending": True})
         db.session.commit()
-    else:
-        _post_new_video_webhooks(video_id, config, domain)
+    if _webhooks_wait_for_public(config):
+        # One conditional UPDATE, so a video made public in the meantime is not left
+        # held: it is either flagged while still private, or not flagged at all.
+        held = (VideoInfo.query.filter(VideoInfo.video_id == video_id, VideoInfo.private.is_(True))
+                .update({"webhook_awaiting_public": True}, synchronize_session=False))
+        db.session.commit()
+        if held:
+            logger.info(f"Holding webhooks for {video_id} until it is made public")
+    if not _webhooks_wait_for_transcodes(config):
+        _post_held_if_ready(video_id, config, domain)
 
-def _release_webhook_hold(video_id, flag, other_flag, extra_conditions=()):
-    """Clear one of a video's two webhook holds, and say whether to post now.
+def _post_held_if_ready(video_id, config, domain, only_if_awaiting_public=False):
+    """Post a video whose transcode hold is clear, unless it is still waiting to be
+    made public.
 
     A video can be held for its transcodes (webhook_pending) and for being made
-    public (webhook_awaiting_public) at once, and the two are released by different
-    processes. Each clears its own flag and reads the other in a single UPDATE ...
-    RETURNING, which SQLite runs one at a time, so exactly one of them sees the
-    other already cleared and posts. Returns True when this call cleared the flag
-    and nothing else holds the video.
+    public (webhook_awaiting_public). The public hold is claimed by one conditional
+    UPDATE that requires the video to be public and its transcode hold clear, so it
+    is released only once both are true, whichever happens last, and a video made
+    public and then private again before its transcodes finish stays held. SQLite
+    runs the UPDATEs one at a time, so only one caller can claim it.
     """
-    row = db.session.execute(
-        sa_update(VideoInfo)
-        .where(VideoInfo.video_id == video_id, flag.is_(True), *extra_conditions)
-        .values({flag.key: False})
-        .returning(other_flag)
-        .execution_options(synchronize_session=False)
-    ).first()
-    db.session.commit()
-    return row is not None and not row[0]
+    info = VideoInfo.query.filter_by(video_id=video_id).first()
+    if info is None or (only_if_awaiting_public and not info.webhook_awaiting_public):
+        return
+    if info.webhook_awaiting_public:
+        claimed = (VideoInfo.query
+                   .filter(VideoInfo.video_id == video_id,
+                           VideoInfo.webhook_awaiting_public.is_(True),
+                           VideoInfo.private.is_(False),
+                           sa_or(VideoInfo.webhook_pending.is_(False), VideoInfo.webhook_pending.is_(None)))
+                   .update({"webhook_awaiting_public": False}, synchronize_session=False))
+        db.session.commit()
+        if not claimed:
+            return
+        logger.info(f"Posting webhooks for {video_id} now that it is public")
+    elif info.webhook_pending:
+        return
+    _post_new_video_webhooks(video_id, config, domain)
 
 def _post_pending_webhooks(video_ids=None):
     """Post the webhooks held back for video_ids' transcodes, or for every video held
     for its transcodes when None.
 
-    Each one is claimed before posting, so two processes that finish with the same
-    video (an upload's own transcode run and a scheduled one) post it only once. A
-    video that is also waiting to be made public is released from its transcode
-    hold but not posted: making it public posts it.
+    Each one is claimed with a conditional update before posting, so two processes
+    that finish with the same video (an upload's own transcode run and a scheduled
+    one) post it only once. A video also waiting to be made public is posted only if
+    it is public by now; otherwise making it public posts it.
     """
     pending = [row.video_id for row in
                db.session.query(VideoInfo.video_id).filter(VideoInfo.webhook_pending.is_(True)).all()]
@@ -347,9 +357,12 @@ def _post_pending_webhooks(video_ids=None):
     config = _read_config()
     domain = current_app.config['DOMAIN']
     for video_id in pending:
-        if (_release_webhook_hold(video_id, VideoInfo.webhook_pending, VideoInfo.webhook_awaiting_public)
-                and _has_webhook(config)):
-            _post_new_video_webhooks(video_id, config, domain)
+        claimed = (VideoInfo.query
+                   .filter_by(video_id=video_id, webhook_pending=True)
+                   .update({"webhook_pending": False}, synchronize_session=False))
+        db.session.commit()
+        if claimed and _has_webhook(config):
+            _post_held_if_ready(video_id, config, domain)
 
 def post_webhooks_for_published(video_ids):
     """Post the webhooks held for video_ids until they were made public.
@@ -362,13 +375,20 @@ def post_webhooks_for_published(video_ids):
     if not video_ids:
         return
     config = _read_config()
+    if not _has_webhook(config):
+        return
     domain = current_app.config['DOMAIN']
     for video_id in video_ids:
-        if (_release_webhook_hold(video_id, VideoInfo.webhook_awaiting_public, VideoInfo.webhook_pending,
-                                  (VideoInfo.private.is_(False),))
-                and _has_webhook(config)):
-            logger.info(f"Posting webhooks for {video_id} now that it is public")
-            _post_new_video_webhooks(video_id, config, domain)
+        _post_held_if_ready(video_id, config, domain, only_if_awaiting_public=True)
+
+def videos_awaiting_public(video_ids):
+    """The ones among video_ids held until they are made public."""
+    if not video_ids:
+        return []
+    return [row.video_id for row in
+            db.session.query(VideoInfo.video_id)
+            .filter(VideoInfo.video_id.in_(list(video_ids)), VideoInfo.webhook_awaiting_public.is_(True))
+            .all()]
 
 def _get_or_create_media_folder(folder_cache, dirname, media_type):
     """Get or create a MediaFolder for (dirname, media_type), using folder_cache to avoid duplicate queries/inserts."""
