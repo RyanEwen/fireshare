@@ -280,9 +280,17 @@ def post_video_webhooks_now(video_id, config):
     return _post_new_video_webhooks(video_id, config, current_app.config['DOMAIN'])
 
 def webhook_error_for_log(result):
-    """A send result's error message with URLs removed: a webhook URL is a secret,
-    and requests puts the URL it failed on into its error text."""
-    return re.sub(r'https?://\S+', '<webhook url>', str(result.get('message', '')))
+    """What kind of failure a send result was, without its error text: a webhook URL
+    is a secret, and requests writes the URL, or its host and path, into errors."""
+    message = str(result.get('message', ''))
+    status = re.match(r'(\d{3} (?:Client|Server) Error)', message)
+    if status:
+        return status.group(1)
+    if 'timed out' in message.lower() or 'timeout' in message.lower():
+        return 'timed out'
+    if 'Max retries' in message or 'Connection' in message:
+        return 'could not connect'
+    return 'request failed'
 
 def _webhooks_wait_for_public(config):
     """Whether a new private video's webhooks are held until it is made public."""
