@@ -41,6 +41,16 @@ With **Wait for transcodes to finish** on as well, a video is posted once both h
 
 ---
 
+### Posting a Video by Hand
+
+The **Post to webhooks** button in a video's action bar posts it to your webhooks right away, whether it is public or private. A private video stays out of the public feed, but anyone with the link can watch it, unless it has a password.
+
+Fireshare records when each video is posted. If it has been posted before, by hand or automatically, it asks before posting it again. Posting a video by hand also releases it from **Wait for transcodes to finish** and **Wait until the video is made public**, so it is not posted a second time later.
+
+Videos posted before this was recorded show as never posted.
+
+---
+
 ### Generic Webhook
 
 For any notification service that supports HTTP POST requests with a JSON payload, you can use the Generic Webhook integration. This allows Fireshare to send notifications to virtually any platform that supports webhooks.

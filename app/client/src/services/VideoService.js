@@ -71,6 +71,9 @@ const service = {
   delete(id) {
     return Api().delete(`/api/video/delete/${id}`)
   },
+  postWebhook(id, force = false) {
+    return Api().post(`/api/video/${id}/webhook`, { force })
+  },
   move(id, folder) {
     return Api().post(`/api/video/move/${id}`, { folder })
   },

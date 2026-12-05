@@ -595,6 +595,52 @@ def delete_video(id):
         return Response(status=404, response=f"A video with id: {id}, does not exist.")
 
 
+@api.route('/api/video/<id>/webhook', methods=['POST'])
+@require_perm(P.EDIT_OWN, P.EDIT_ANY)
+@demo_restrict
+def post_video_webhook(id):
+    """Post a video to the webhooks by hand, public or not.
+
+    A video that has been posted before is refused with 409 and the time it was
+    posted, unless the body has "force": true, so the client can ask first.
+    """
+    from ..cli import _read_config, _has_webhook, get_public_watch_url, post_video_webhooks_now
+
+    video = Video.query.filter_by(video_id=id).first()
+    if not video or not video.info:
+        return Response(status=404, response=f"A video with id: {id}, does not exist.")
+    if not current_user.can_modify(video, 'edit'):
+        return Response(status=403, response='You can only post your own uploads.')
+
+    config = _read_config()
+    if not _has_webhook(config):
+        return Response(status=400, response='No webhook is set up. Add one in Settings > Integrations.')
+    if not get_public_watch_url(id, config, current_app.config['DOMAIN']):
+        return Response(status=400, response='Set the DOMAIN variable or a shareable link domain first, so the post can link to the video.')
+
+    force = bool((request.get_json(silent=True) or {}).get('force'))
+    if video.info.webhook_posted_at and not force:
+        return jsonify({
+            'message': 'This video has already been posted.',
+            'webhook_posted_at': video.info.json()['webhook_posted_at'],
+        }), 409
+
+    results = post_video_webhooks_now(id)
+    failed = [name for name, result in results if result.get('status') != 'success']
+    for name, result in results:
+        if result.get('status') != 'success':
+            logger.error(f"{name} webhook failed for {id}: {result.get('message')}")
+    if len(failed) == len(results):
+        # The send error can contain the webhook URL, which is a secret, so it stays in the log.
+        return Response(status=502, response=f"Posting failed ({', '.join(failed)}). See the server log for details.")
+
+    db.session.refresh(video.info)
+    return jsonify({
+        'webhook_posted_at': video.info.json()['webhook_posted_at'],
+        'failed': failed,
+    })
+
+
 @api.route('/api/video/move/<id>', methods=['POST'])
 @require_perm(P.EDIT_OWN, P.EDIT_ANY)
 @demo_restrict

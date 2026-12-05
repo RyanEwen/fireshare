@@ -239,24 +239,49 @@ def _generic_webhook_values(video_id, video_url):
     }
 
 def _post_new_video_webhooks(video_id, config, domain):
+    """Post a video to every configured webhook.
+
+    Returns a list of (name, result) pairs, one per webhook tried, where result is
+    the send function's {"status": ...} dict. When at least one succeeds, the time
+    is recorded on the video as webhook_posted_at.
+    """
     integrations = config.get("integrations", {})
     discord_webhook_url = integrations.get("discord_webhook_url")
     generic_webhook_url = integrations.get("generic_webhook_url")
     video_url = get_public_watch_url(video_id, config, domain)
+    results = []
     if discord_webhook_url:
         logger.info(f"Posting to Discord webhook for {video_id}")
-        send_discord_webhook(webhook_url=discord_webhook_url, video_url=video_url)
+        results.append(("Discord", send_discord_webhook(webhook_url=discord_webhook_url, video_url=video_url)))
     if generic_webhook_url:
         logger.info(f"Posting to Generic webhook for {video_id}")
         final_payload = fill_webhook_placeholders(
             integrations.get("generic_webhook_payload"),
             _generic_webhook_values(video_id, video_url),
         )
-        send_generic_webhook(
+        results.append(("Generic webhook", send_generic_webhook(
             webhook_url=generic_webhook_url,
             video_url=video_url,
             custom_payload=final_payload
-        )
+        )))
+    if any(result.get("status") == "success" for _, result in results):
+        VideoInfo.query.filter_by(video_id=video_id).update(
+            {"webhook_posted_at": datetime.utcnow()}, synchronize_session=False)
+        db.session.commit()
+    return results
+
+def post_video_webhooks_now(video_id):
+    """Post a video to the webhooks at once, whatever its privacy, for a user who
+    asked for it. Any automatic hold on the video is released first, so it is not
+    posted again when its transcodes finish or it is made public.
+
+    Returns the list from _post_new_video_webhooks.
+    """
+    config = _read_config()
+    VideoInfo.query.filter_by(video_id=video_id).update(
+        {"webhook_pending": False, "webhook_awaiting_public": False}, synchronize_session=False)
+    db.session.commit()
+    return _post_new_video_webhooks(video_id, config, current_app.config['DOMAIN'])
 
 def _webhooks_wait_for_public(config):
     """Whether a new private video's webhooks are held until it is made public."""

@@ -233,6 +233,9 @@ class VideoInfo(db.Model):
     # Set while the new-video webhooks wait for this private video to be made public,
     # when the admin has chosen to hold them; making it public posts them and clears it.
     webhook_awaiting_public = db.Column(db.Boolean, default=False)
+    # When the webhooks last posted this video (UTC), automatically or by hand. None
+    # for a video never posted, or posted before this was recorded.
+    webhook_posted_at = db.Column(db.DateTime, nullable=True)
 
     video       = db.relationship("Video", back_populates="info", uselist=False, lazy="joined")
 
@@ -301,6 +304,7 @@ class VideoInfo(db.Model):
             "has_sdr": self.has_sdr or False,
             "sdr_error": self.sdr_error,
             "has_password": bool(self.password_hash),
+            "webhook_posted_at": self.webhook_posted_at.isoformat() + "Z" if self.webhook_posted_at else None,
         }
 
     def __repr__(self):
