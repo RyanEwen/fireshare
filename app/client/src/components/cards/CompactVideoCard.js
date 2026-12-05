@@ -32,6 +32,8 @@ import DeleteVideoModal from '../modal/DeleteVideoModal'
 import MoveMediaModal from '../modal/MoveMediaModal'
 import PasswordModal from '../modal/PasswordModal'
 import CardMenu from './CardMenu'
+import { usePostWebhook } from '../modal/RepostWebhookModal'
+import SendIcon from '@mui/icons-material/Send'
 import _ from 'lodash'
 
 const PURL = getPublicWatchUrl()
@@ -68,6 +70,11 @@ const CompactVideoCard = ({
   )
   const [description, setDescription] = React.useState(video.info?.description || '')
   const [menuAnchorEl, setMenuAnchorEl] = React.useState(null)
+  const webhook = usePostWebhook({
+    videoId: video.video_id,
+    alertHandler,
+    onPosted: (postedAt) => setIntVideo((v) => ({ ...v, info: { ...v.info, webhook_posted_at: postedAt } })),
+  })
   const [detailsModalOpen, setDetailsModalOpen] = React.useState(false)
   const [deleteModalOpen, setDeleteModalOpen] = React.useState(false)
   const [moveModalOpen, setMoveModalOpen] = React.useState(false)
@@ -419,6 +426,7 @@ const CompactVideoCard = ({
           openVideoHandler(video.video_id)
         }}
       />
+      {webhook.modal}
       <DeleteVideoModal
         open={deleteModalOpen}
         onClose={(result) => {
@@ -1041,6 +1049,13 @@ const CompactVideoCard = ({
               onClick: handleTranscode,
             },
             { label: 'Copy Link', Icon: LinkIcon, onClick: () => copyLink(`${PURL}${video.video_id}`, alertHandler) },
+            {
+              label: 'Post to webhooks',
+              Icon: SendIcon,
+              requiresAuth: true,
+              hidden: webhook.posting,
+              onClick: () => webhook.post(false),
+            },
             { label: 'Move...', Icon: FolderIcon, requiresAuth: true, onClick: () => setMoveModalOpen(true) },
             {
               label: privateView ? 'Make public' : 'Make private',
